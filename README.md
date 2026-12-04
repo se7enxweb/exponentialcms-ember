@@ -1,5 +1,7 @@
 # @exponentialcms/ember
 
+[![CI](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml)
+
 Ember (Octane, 4.5 and later, and 5) integration for the [Exponential CMS](https://github.com/se7enxweb/exponential):
 plain-function template helpers for rich text and images, a store for route `model()` hooks that sends one request for
 the same query and drops answers by their cache tags, and live invalidation over a subscription, without a webhook.
