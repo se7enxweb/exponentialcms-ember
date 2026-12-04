@@ -37,6 +37,8 @@ model(params) {
 - Errors are not stored: the next `load()` asks again, and Ember's error substates see the error of the client
   (`ExponentialError` with `kind`, `status`, `requestId`).
 - `peek(document, variables)` reads the store without a request; `tagsOf()` gives the cache tags of an entry.
+- `load()` and `peek()` return the stored data by reference, not a copy. Treat it as read-only; copy it
+  (`structuredClone()`) before a route or component changes it, or every later reader sees the change.
 - `maxEntries` bounds the store (least recently used go first); `ttlMs` makes entries go stale after a time, for sites
   without live invalidation.
 
@@ -65,7 +67,7 @@ constructor() {
   super(...arguments);
   this.changes = subscribeToChanges(this.client, this.store, {
     classes: ['ng_article', 'ng_frontpage'],   // optional filters, sent as variables
-    onError: (error) => console.warn('live updates stopped', error),
+    onError: (error) => console.warn('live updates', error), // default: console.error
   });
   this.store.onInvalidate(() => this.router.refresh());
 }
@@ -75,7 +77,10 @@ willDestroy() {
 }
 ```
 
-- A cache clear on the site (event `clear`), or an event without ids, drops everything (`ez-all`).
+- A cache clear on the site (event `clear`), or an event without ids, invalidates `ez-all`, which empties the whole
+  store, also entries whose answers carried no `ez-all` tag. The listeners of `onInvalidate()` hear it too.
+- A listener of `onInvalidate()` or an `onEvent` that throws is reported through `onError` (of the store or of
+  `subscribeToChanges()`, by default `console.error`); the other listeners run and the next events still arrive.
 - The client reconnects with `Last-Event-ID` when the server ends a stream, so no event the journal still has is lost.
 - The server allows anonymous subscriptions only when `AnonymousSubscriptions` is on. Otherwise the client must sign
   in as the visitor; without that, `onError` reports the refusal and the store keeps working without live updates

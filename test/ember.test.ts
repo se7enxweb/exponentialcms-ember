@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClientResult, SubscriptionEvent } from '@exponentialcms/client';
 import {
@@ -238,4 +238,86 @@ test('subscribeToChanges reports a failure and stops with an outer signal', asyn
   await running.done;
   assert.equal(seen[0]?.signal?.aborted, true);
   assert.equal(errors.length, 1, 'stopping is not an error');
+});
+
+test('stableKey reads toJSON(), so different dates are different keys', () => {
+  assert.notEqual(stableKey({ after: new Date(0) }), stableKey({ after: new Date(1000) }));
+  assert.equal(stableKey({ after: new Date(0) }), '{"after":"1970-01-01T00:00:00.000Z"}');
+  assert.equal(stableKey({ v: { toJSON: () => ({ b: 1, a: 2 }) } }), '{"v":{"a":2,"b":1}}');
+});
+
+test('a failing invalidation listener is reported and the others still run', async () => {
+  const errors: unknown[] = [];
+  const store = createExponentialStore(manualClient().client, { onError: (e) => errors.push(e) });
+  const heard: string[] = [];
+  store.onInvalidate(() => {
+    throw new Error('listener broke');
+  });
+  store.onInvalidate((tags) => heard.push(...tags));
+  assert.doesNotThrow(() => store.invalidate(['c1']));
+  assert.deepEqual(heard, ['c1']);
+  assert.match(String(errors[0]), /listener broke/);
+  const logged = mock.method(console, 'error', () => undefined);
+  try {
+    const plain = createExponentialStore(manualClient().client);
+    plain.onInvalidate(() => {
+      throw new Error('again');
+    });
+    plain.invalidate(['c2']);
+    assert.equal(logged.mock.callCount(), 1, 'the default reports to console.error');
+  } finally {
+    logged.mock.restore();
+  }
+});
+
+test('ez-all clears the whole store, also entries without that tag, and tells the listeners', async () => {
+  const { client, calls } = manualClient();
+  const store = createExponentialStore(client);
+  const heard: [string[], number][] = [];
+  store.onInvalidate((tags, dropped) => heard.push([tags, dropped]));
+  const a = store.load('q', { id: 1 });
+  const b = store.load('q', { id: 2 });
+  calls[0]?.resolve({ n: 1 }, ['c1']);
+  calls[1]?.resolve({ n: 2 }, ['ez-all', 'c2']);
+  await Promise.all([a, b]);
+  assert.equal(store.invalidate(['ez-all']), 2);
+  assert.equal(store.size, 0);
+  assert.deepEqual(heard, [[['ez-all'], 2]]);
+});
+
+test('a clear event empties the store; a failing onEvent or store is reported and the loop goes on', async () => {
+  const { client: queries, calls } = manualClient();
+  const store = createExponentialStore(queries);
+  const loaded = store.load('q');
+  calls[0]?.resolve({ n: 1 }, ['c1']);
+  await loaded;
+  const errors: unknown[] = [];
+  const { client } = subscribingClient([
+    { contentEvents: { id: '1', event: 'publish', time: 't', objectId: 5 } },
+    { contentEvents: { id: '2', event: 'clear', time: 't', objectId: 9 } },
+    { contentEvents: { id: '3', event: 'publish', time: 't', objectId: 6 } },
+  ]);
+  const seen: string[] = [];
+  const changes = subscribeToChanges(client, store, {
+    onEvent: (e) => {
+      seen.push(e.id);
+      if (e.id === '1') throw new Error('handler broke');
+    },
+    onError: (e) => errors.push(e),
+  });
+  await tick();
+  assert.deepEqual(seen, ['1', '2', '3'], 'the loop went on after the failing handler');
+  assert.equal(store.size, 0, 'the clear event emptied the store, though the entry had no ez-all tag');
+  assert.match(String(errors[0]), /handler broke/);
+  const brokenStore = { invalidate: () => { throw new Error('store broke'); } };
+  const again = subscribeToChanges(subscribingClient([{ contentEvents: { id: '4', event: 'publish', time: 't', objectId: 1 } }, { contentEvents: { id: '5', event: 'publish', time: 't', objectId: 2 } }]).client, brokenStore, {
+    onEvent: (e) => seen.push(e.id),
+    onError: (e) => errors.push(e),
+  });
+  await tick();
+  assert.deepEqual(seen.slice(3), ['4', '5']);
+  assert.equal(errors.filter((e) => /store broke/.test(String(e))).length, 2);
+  changes.stop();
+  again.stop();
+  await Promise.all([changes.done, again.done]);
 });

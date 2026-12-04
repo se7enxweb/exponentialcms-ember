@@ -18,7 +18,10 @@ export interface SubscribeToChangesOptions {
   signal?: AbortSignal;
   /** Called with each event and the tags it dropped. */
   onEvent?: (event: ContentEvent, tags: string[]) => void;
-  /** Called when the subscription fails for good (after the client's retries); default: nothing. */
+  /**
+   * Called with an error of onEvent or of the store (the subscription goes on), and when the subscription fails for
+   * good after the client's retries. Default: console.error.
+   */
   onError?: (error: unknown) => void;
 }
 
@@ -73,19 +76,30 @@ export function subscribeToChanges(
     options.signal?.addEventListener('abort', abort, { once: true });
   }
   const { document, variables } = changesDocument(options);
+  const report = options.onError ?? ((error: unknown) => console.error('@exponentialcms/ember: live updates', error));
   const done = (async () => {
     try {
       for await (const message of client.subscribe<{ contentEvents: ContentEvent | null }>(document, variables, { signal: controller.signal })) {
         const event = message.data?.contentEvents;
         if (!event) continue;
-        const found = tagsForEvent(event);
+        // a cache clear on the site (and an event without ids) drops the whole store
+        const found = event.event === 'clear' ? [] : tagsForEvent(event);
         const tags = found.length > 0 ? found : ['ez-all'];
-        store.invalidate(tags);
-        options.onEvent?.(event, tags);
+        // a failing store or onEvent is reported, and the next events still arrive
+        try {
+          store.invalidate(tags);
+        } catch (error) {
+          report(error);
+        }
+        try {
+          options.onEvent?.(event, tags);
+        } catch (error) {
+          report(error);
+        }
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        options.onError?.(error);
+        report(error);
       }
     } finally {
       options.signal?.removeEventListener('abort', abort);

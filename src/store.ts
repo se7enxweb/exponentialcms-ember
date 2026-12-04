@@ -17,6 +17,8 @@ export interface ExponentialStoreOptions {
   requestOptions?: Omit<RequestOptions, 'signal'>;
   /** Now in milliseconds (tests). */
   now?: () => number;
+  /** Called with the error of an onInvalidate() listener that threw (default console.error); the others still run. */
+  onError?: (error: unknown) => void;
 }
 
 export interface LoadOptions {
@@ -45,8 +47,16 @@ export interface ExponentialStore {
   readonly size: number;
 }
 
-/** JSON with the keys of objects in order: the same variables in another order are the same entry. */
+/**
+ * JSON with the keys of objects in order: the same variables in another order are the same entry. A value with
+ * toJSON() (a Date) counts as what it sends, so different variables never share a key.
+ *
+ *   stableKey({ b: 1, a: new Date(0) }) // {"a":"1970-01-01T00:00:00.000Z","b":1}
+ */
 export function stableKey(value: unknown): string {
+  if (typeof value === 'object' && value !== null && typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+    return stableKey((value as { toJSON(): unknown }).toJSON());
+  }
   if (Array.isArray(value)) {
     return `[${value.map((v) => stableKey(v === undefined ? null : v)).join(',')}]`;
   }
@@ -84,6 +94,7 @@ export function createExponentialStore(client: QueryClient, options: Exponential
   const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 500));
   const ttl = Math.max(0, options.ttlMs ?? 0);
   const now = options.now ?? Date.now;
+  const reportError = options.onError ?? ((error: unknown) => console.error('@exponentialcms/ember: an invalidation listener failed', error));
   const entries = new Map<string, Entry>();
   const inflight = new Map<string, Promise<unknown>>();
   const listeners = new Set<(tags: string[], dropped: number) => void>();
@@ -151,14 +162,25 @@ export function createExponentialStore(client: QueryClient, options: Exponential
       generation++;
       inflight.clear();
       let dropped = 0;
-      for (const [key, entry] of entries) {
-        if (list.some((tag) => entry.tags.has(tag))) {
-          entries.delete(key);
-          dropped++;
+      if (list.includes('ez-all')) {
+        // a whole cache clear: every entry goes, also one whose answer carried no ez-all
+        dropped = entries.size;
+        entries.clear();
+      } else {
+        for (const [key, entry] of entries) {
+          if (list.some((tag) => entry.tags.has(tag))) {
+            entries.delete(key);
+            dropped++;
+          }
         }
       }
-      for (const listener of listeners) {
-        listener(list, dropped);
+      // a listener that fails does not stop the others
+      for (const listener of [...listeners]) {
+        try {
+          listener(list, dropped);
+        } catch (error) {
+          reportError(error);
+        }
       }
       return dropped;
     },

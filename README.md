@@ -80,10 +80,10 @@ export default class ArticleBody extends Component {
 | `expRichText(xmlOrDocument, options?)` | escaped HTML of a rich text with safe links; wrap it with `htmlSafe()` |
 | `expImageSrc(image, alias)` | the safe address of an image alias, or undefined |
 | `expImageAttributes(image, alias, options?)` | `src`, `alt`, `width`, `height`, `srcset`, `sizes` of an image alias, or null |
-| `createExponentialStore(client, options?)` | `load(document, variables, { force })`, `peek`, `tagsOf`, `invalidate(tags)`, `clear`, `onInvalidate(listener)`, `size`; options `maxEntries` (500), `ttlMs` (0: until a tag drops it), `requestOptions` |
-| `subscribeToChanges(client, store, options?)` | follows the content events of the site and invalidates the store by their tags; `{ stop, done }`; options `classes`, `subtreeId`, `signal`, `onEvent`, `onError` |
+| `createExponentialStore(client, options?)` | `load(document, variables, { force })`, `peek`, `tagsOf`, `invalidate(tags)`, `clear`, `onInvalidate(listener)`, `size`; options `maxEntries` (500), `ttlMs` (0: until a tag drops it), `requestOptions`, `onError` (a listener that threw; default console.error); `ez-all` empties it |
+| `subscribeToChanges(client, store, options?)` | follows the content events of the site and invalidates the store by their tags; `{ stop, done }`; options `classes`, `subtreeId`, `signal`, `onEvent`, `onError` (default console.error; a failing handler never stops the loop) |
 | `changesDocument(options?)` | the subscription document it sends |
-| `stableKey(value)` | JSON with sorted keys: the store's key of the variables |
+| `stableKey(value)` | JSON with sorted keys (and `toJSON()`, as for a Date): the store's key of the variables |
 
 All helpers are plain functions, which Ember 4.5 and later calls as template helpers (named arguments arrive as the
 last argument). With classic `.hbs` templates, re-export one as an app helper:
@@ -96,6 +96,10 @@ last argument). With classic `.hbs` templates, re-export one as an app helper:
 - The image helpers return nothing for a `javascript:` or `data:` address.
 - The store keys entries by the document and the variables; values travel as GraphQL variables. An answer whose
   request was on its way while the content changed is returned but never stored.
+- `load()` and `peek()` return the stored data itself, not a copy: never change it in place, or every later reader
+  sees the change. Copy it first (`structuredClone()`) when a route needs to edit it.
+- With FastBoot, make the store per request (FastBoot creates services per request): one store for all visitors
+  could hand one visitor's answers to another.
 - The app runs in the browser: the client is anonymous or signs in as the visitor. Never put an API key into an Ember
   app; a build makes it public.
 
