@@ -75,6 +75,44 @@ export default class ArticleBody extends Component {
 }
 ```
 
+## Features
+
+- **Template helpers** as plain functions: `expRichText()` (escaped HTML, safe links), `expImageSrc()` and
+  `expImageAttributes()` (safe `<img>` attributes with a srcset).
+- **A store for `model()` hooks**: answers keyed by document and variables, one request for loads at once, forced
+  reloads, a size bound and an optional time to live.
+- **Invalidation by cache tags**: `invalidate(tags)` drops exactly the entries that show changed content; `ez-all`
+  empties it; listeners refresh the route; answers from before a change are never stored.
+- **Live updates without a webhook**: `subscribeToChanges()` follows the site's content events over Server-Sent
+  Events.
+- **No Ember import**: any Ember 4.5+ version and build; testable on Node.
+
+## Compatibility
+
+| | Supported | Tested in CI |
+|---|---|---|
+| Node.js | 20, 22, 24 | yes |
+| Ember | 4.5+ (plain-function helpers), 5.x, 6.x; the store on any version | no (stand-ins) |
+| FastBoot, Embroider, Vite, classic builds | current | no |
+| TypeScript | 5.x | yes |
+| ESM and CommonJS | both typed | yes |
+| Exponential | 6.0 and later | via the live smoke test |
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)** (reading paths for beginners, Ember developers, operations and
+maintainers). Highlights: [getting started](docs/getting-started.md), [configuration](docs/configuration.md),
+[API reference](docs/api-reference.md), [the store](docs/store.md), [live updates](docs/live-updates.md),
+[templates and helpers](docs/templates-and-helpers.md), [FastBoot](docs/rendering-ssr-ssg-edge.md),
+[security](docs/security.md), [troubleshooting](docs/troubleshooting.md), and [10 runnable examples](examples/README.md).
+
+## Development
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build && npm run check:cjs && npm run docs:check && npm run examples
+```
+
 ## API
 
 | Export | What it does |

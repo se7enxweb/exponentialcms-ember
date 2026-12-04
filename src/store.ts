@@ -5,9 +5,36 @@
 
 import type { ExponentialClient, RequestOptions, TypedDocument } from '@exponentialcms/client';
 
-/** What the store uses of a client: execute() (the answer with its cache tags). */
+/**
+ * What the store uses of a client: `execute()`, which returns the data with its cache tags. An
+ * `ExponentialClient` fits; so does any test double with that method.
+ *
+ * @example
+ * ```ts
+ * import { createExponentialStore, type QueryClient } from '@exponentialcms/ember';
+ *
+ * const fake: QueryClient = { execute: async () => ({ data: { name: 'Test' }, cacheTags: ['c1'] }) as never };
+ * const store = createExponentialStore(fake);
+ * ```
+ */
 export type QueryClient = Pick<ExponentialClient, 'execute'>;
 
+/**
+ * The options of {@link createExponentialStore}.
+ *
+ * @example
+ * ```ts
+ * import { createExponentialStore, type ExponentialStoreOptions } from '@exponentialcms/ember';
+ *
+ * const options: ExponentialStoreOptions = {
+ *   maxEntries: 300,                                  // least recently used go first (default 500)
+ *   ttlMs: 5 * 60_000,                                // stale after five minutes (default 0: until a tag drops it)
+ *   requestOptions: { headers: { 'X-Front-End': 'ember' } },
+ *   onError: (error) => console.warn('an invalidation listener failed', error),
+ * };
+ * const store = createExponentialStore(client, options);
+ * ```
+ */
 export interface ExponentialStoreOptions {
   /** Entries kept at most; the least recently used go first (default 500). */
   maxEntries?: number;
@@ -21,11 +48,35 @@ export interface ExponentialStoreOptions {
   onError?: (error: unknown) => void;
 }
 
+/**
+ * Options of one {@link ExponentialStore.load}: `force` asks the server even when the store has the answer.
+ *
+ * @example
+ * ```ts
+ * // a "reload" button of a route
+ * const fresh = await store.load('query Menu { siteaccess { name } }', undefined, { force: true });
+ * ```
+ */
 export interface LoadOptions {
   /** Ask the server even when the store has the answer. */
   force?: boolean;
 }
 
+/**
+ * A store of answers for one client, as {@link createExponentialStore} returns it: `load`, `peek`, `tagsOf`,
+ * `invalidate`, `clear`, `onInvalidate` and `size`. Stored data is returned by reference: treat it as read-only.
+ *
+ * @example
+ * ```ts
+ * import type { ExponentialStore } from '@exponentialcms/ember';
+ *
+ * function refreshOnChange(s: ExponentialStore, refresh: () => void): () => void {
+ *   return s.onInvalidate((tags, dropped) => {
+ *     if (dropped > 0) refresh();
+ *   });
+ * }
+ * ```
+ */
 export interface ExponentialStore {
   /** The data of a query: from the store, from a request on its way, or from a new request. */
   load<TData = unknown, TVariables extends Record<string, unknown> = Record<string, unknown>>(
@@ -48,10 +99,19 @@ export interface ExponentialStore {
 }
 
 /**
- * JSON with the keys of objects in order: the same variables in another order are the same entry. A value with
- * toJSON() (a Date) counts as what it sends, so different variables never share a key.
+ * JSON with the keys of objects in order: the same variables in another key order are the same store entry. A value
+ * with `toJSON()` (a `Date`) counts as what it sends, `undefined` properties are left out, and `undefined` in arrays is
+ * `null`, so two variable objects share a key exactly when they send the same request.
  *
- *   stableKey({ b: 1, a: new Date(0) }) // {"a":"1970-01-01T00:00:00.000Z","b":1}
+ * @param value - Any JSON-like value.
+ *
+ * @example
+ * ```ts
+ * import { stableKey } from '@exponentialcms/ember';
+ *
+ * stableKey({ b: 1, a: new Date(0) }); // '{"a":"1970-01-01T00:00:00.000Z","b":1}'
+ * stableKey({ a: 1, b: undefined }) === stableKey({ a: 1 }); // true
+ * ```
  */
 export function stableKey(value: unknown): string {
   if (typeof value === 'object' && value !== null && typeof (value as { toJSON?: unknown }).toJSON === 'function') {
@@ -77,18 +137,26 @@ interface Entry {
 }
 
 /**
- * A store of answers for one client.
+ * A store for the `model()` hooks of routes: answers cached by document and variables (in any key order), one request
+ * for loads of the same key at once, entries dropped by the cache tags of their answers (`invalidate`), a size bound
+ * and an optional time to live. An answer whose request was on its way while `invalidate()` ran is returned but not
+ * stored. Errors are never stored.
  *
- *   // app/services/exponential.js
- *   export default class ExponentialService extends Service {
- *     store = createExponentialStore(createClient({ url: config.exponentialUrl }));
- *   }
- *   // app/routes/article.js
- *   model(params) { return this.exponential.store.load(ARTICLE, { id: Number(params.id) }); }
+ * @param client - An `ExponentialClient`, or anything with `execute()`.
+ * @param options - See {@link ExponentialStoreOptions}.
  *
- * The key of an entry is the document and the variables (in any key order). Two loads of the same key at once send
- * one request. An answer whose request was on its way while invalidate() ran is returned but not stored, because it
- * may show the content from before the change.
+ * @example
+ * ```ts
+ * import { createClient } from '@exponentialcms/client';
+ * import { createExponentialStore } from '@exponentialcms/ember';
+ *
+ * // app/services/exponential.js: store = createExponentialStore(createClient({ url: config.exponentialUrl }));
+ * const exponential = createExponentialStore(createClient({ url: 'https://www.example.com', siteaccess: 'site' }));
+ *
+ * // app/routes/article.js: model(params) { return this.exponential.store.load(ARTICLE, { id: Number(params.id) }); }
+ * const ARTICLE = 'query ($id: Int) { node(id: $id) { name } }';
+ * const model = await exponential.load<{ node: { name: string } | null }>(ARTICLE, { id: 868 });
+ * ```
  */
 export function createExponentialStore(client: QueryClient, options: ExponentialStoreOptions = {}): ExponentialStore {
   const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 500));

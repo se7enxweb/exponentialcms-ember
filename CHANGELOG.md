@@ -2,6 +2,9 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: documentation: a guide per topic, deep dives on the store, live updates and template helpers, an API
+  reference generated from TSDoc with an example for every export, and 10 runnable examples against a mock site;
+  CI checks every code block of the documentation and runs the examples.
 - Added: `expRichText()`, `expImageSrc()` and `expImageAttributes()`: plain-function template helpers for escaped rich
   text HTML and safe image attributes.
 - Added: `createExponentialStore()`: a store for route model hooks keyed by document and variables, one request for

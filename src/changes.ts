@@ -6,9 +6,37 @@
 import { tagsForEvent, type ContentEvent, type ExponentialClient } from '@exponentialcms/client';
 import type { ExponentialStore } from './store.js';
 
-/** What subscribeToChanges() uses of a client. */
+/**
+ * What {@link subscribeToChanges} uses of a client: `subscribe()`. An `ExponentialClient` fits.
+ *
+ * @example
+ * ```ts
+ * import type { SubscribeClient } from '@exponentialcms/ember';
+ *
+ * const silent: SubscribeClient = { subscribe: async function* () {} };
+ * ```
+ */
 export type SubscribeClient = Pick<ExponentialClient, 'subscribe'>;
 
+/**
+ * The options of {@link subscribeToChanges}: filters (`classes`, `subtreeId`), a `signal`, and the `onEvent` and
+ * `onError` callbacks.
+ *
+ * @example
+ * ```ts
+ * import { subscribeToChanges, type SubscribeToChangesOptions } from '@exponentialcms/ember';
+ *
+ * const controller = new AbortController();
+ * const options: SubscribeToChangesOptions = {
+ *   classes: ['ng_article'],
+ *   subtreeId: 2,
+ *   signal: controller.signal,
+ *   onEvent: (event, tags) => console.log(event.event, event.objectId, tags),
+ *   onError: (error) => console.warn('live updates', error),
+ * };
+ * const changes = subscribeToChanges(client, store, options);
+ * ```
+ */
 export interface SubscribeToChangesOptions {
   /** Only content of these class identifiers. */
   classes?: string[];
@@ -28,7 +56,21 @@ export interface SubscribeToChangesOptions {
 /** The fields of an event that tagsForEvent() reads. */
 const EVENT_FIELDS = 'id event time objectId nodeIds mainNodeId parentNodeIds oldParentNodeId newParentNodeId';
 
-/** The subscription document of these options; the filters travel as variables. */
+/**
+ * The subscription document {@link subscribeToChanges} sends, and its variables: `contentEvents` with the fields
+ * `tagsForEvent()` reads; the filters travel as variables.
+ *
+ * @param options - `classes` and `subtreeId`.
+ *
+ * @example
+ * ```ts
+ * import { changesDocument } from '@exponentialcms/ember';
+ *
+ * const { document, variables } = changesDocument({ classes: ['ng_article'] });
+ * // document: 'subscription ExponentialChanges($classes: [String!]) { contentEvents(classes: $classes) { id event time ... } }'
+ * // variables: { classes: ['ng_article'] }
+ * ```
+ */
 export function changesDocument(options: Pick<SubscribeToChangesOptions, 'classes' | 'subtreeId'> = {}): { document: string; variables: Record<string, unknown> } {
   const declarations: string[] = [];
   const args: string[] = [];
@@ -49,19 +91,27 @@ export function changesDocument(options: Pick<SubscribeToChangesOptions, 'classe
 }
 
 /**
- * Follows the content events of the site and invalidates the store by their tags; a cache clear drops everything.
- * Returns stop() and a promise that settles when the subscription ends.
+ * Follows the content events of the site over a subscription (Server-Sent Events) and invalidates the store by their
+ * cache tags; a cache clear on the site (or an event without ids) invalidates `ez-all`. Errors of `onEvent` or of the
+ * store are reported and the subscription goes on. Returns `stop()` and `done`, a promise that settles when the
+ * subscription ends (it never rejects). The server allows anonymous subscriptions only with `AnonymousSubscriptions`:
+ * in a browser, sign in as the visitor, never with an API key.
  *
- *   // app/services/exponential.js
- *   constructor() {
- *     super(...arguments);
- *     this.changes = subscribeToChanges(this.client, this.store);
- *     this.store.onInvalidate(() => this.router.refresh());
- *   }
- *   willDestroy() { this.changes.stop(); }
+ * @param client - An `ExponentialClient`, or anything with `subscribe()`.
+ * @param store - Anything with `invalidate(tags)`; usually the store of {@link createExponentialStore}.
+ * @param options - See {@link SubscribeToChangesOptions}.
  *
- * The server allows anonymous subscriptions only when AnonymousSubscriptions is on: in the browser, sign in as the
- * visitor (never with an API key, which a page would make public).
+ * @example
+ * ```ts
+ * import { subscribeToChanges } from '@exponentialcms/ember';
+ *
+ * // app/services/exponential.js, in the constructor:
+ * const changes = subscribeToChanges(client, store);
+ * store.onInvalidate(() => console.log('refresh the current route'));
+ * // in willDestroy():
+ * changes.stop();
+ * await changes.done;
+ * ```
  */
 export function subscribeToChanges(
   client: SubscribeClient,

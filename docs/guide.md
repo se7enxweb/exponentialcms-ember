@@ -1,5 +1,17 @@
 # Guide: Exponential with Ember
 
+**What this is.** The one-page tour of `@exponentialcms/ember`: service, routes, invalidation, live updates, rich
+text, images, FastBoot. **When to use it.** For an overview; the deep dives are [store.md](store.md),
+[live-updates.md](live-updates.md) and [templates-and-helpers.md](templates-and-helpers.md).
+
+Quick example:
+
+```ts
+import { createExponentialStore } from '@exponentialcms/ember';
+
+const tour = createExponentialStore(client, { maxEntries: 300 });
+```
+
 This package imports nothing of Ember. It gives plain functions and a store; your app wraps them in a service and uses
 them in routes and templates. That keeps it independent of the Ember version and of the build (classic, Embroider,
 Vite).
@@ -25,8 +37,12 @@ The client runs in the visitor's browser: it is anonymous (the default), or sign
 ## Routes
 
 ```js
-model(params) {
-  return this.exponential.store.load(ARTICLE, { id: Number(params.id) });
+// app/routes/article.js
+export default class ArticleRoute extends Route {
+  @service exponential;
+  model(params) {
+    return this.exponential.store.load(ARTICLE, { id: Number(params.id) });
+  }
 }
 ```
 
@@ -63,17 +79,24 @@ An Ember app has no server route for webhooks. Instead, `subscribeToChanges()` f
 over Server-Sent Events and invalidates the store by their tags:
 
 ```js
-constructor() {
-  super(...arguments);
-  this.changes = subscribeToChanges(this.client, this.store, {
-    classes: ['ng_article', 'ng_frontpage'],   // optional filters, sent as variables
-    onError: (error) => console.warn('live updates', error), // default: console.error
-  });
-  this.store.onInvalidate(() => this.router.refresh());
-}
-willDestroy() {
-  super.willDestroy();
-  this.changes.stop();
+// app/services/exponential.js
+export default class ExponentialService extends Service {
+  @service router;
+  client = createClient({ url: config.exponentialUrl });
+  store = createExponentialStore(this.client);
+
+  constructor() {
+    super(...arguments);
+    this.changes = subscribeToChanges(this.client, this.store, {
+      classes: ['ng_article', 'ng_frontpage'],   // optional filters, sent as variables
+      onError: (error) => console.warn('live updates', error), // default: console.error
+    });
+    this.store.onInvalidate(() => this.router.refresh());
+  }
+  willDestroy() {
+    super.willDestroy();
+    this.changes.stop();
+  }
 }
 ```
 
@@ -89,9 +112,16 @@ willDestroy() {
 ## Rich text
 
 ```js
+import Component from '@glimmer/component';
+import { service } from '@ember/service';
 import { htmlSafe } from '@ember/template';
-get body() {
-  return htmlSafe(expRichText(this.args.xml, { resolveLink: (l) => (l.nodeId ? this.router.urlFor('node', l.nodeId) : undefined) }));
+import { expRichText } from '@exponentialcms/ember';
+
+export default class ArticleBody extends Component {
+  @service router;
+  get body() {
+    return htmlSafe(expRichText(this.args.xml, { resolveLink: (l) => (l.nodeId ? this.router.urlFor('node', l.nodeId) : undefined) }));
+  }
 }
 ```
 

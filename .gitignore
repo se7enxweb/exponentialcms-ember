@@ -4,3 +4,6 @@ build-test/
 coverage/
 *.tgz
 .env
+build-docs/
+build-examples/
+node_modules
