@@ -38,3 +38,11 @@ assert.deepEqual(store.peek(MENU), { menu: ['v2'] });
 const failing = createExponentialStore({ execute: () => Promise.reject(new Error('down')) });
 await assert.rejects(failing.load(MENU), /down/);
 assert.equal(failing.size, 0);
+
+// signal: leaving the route cancels the request; the cancelled answer is not stored
+const SIDEBAR = 'query Menu { sidebar: children(parentId: 60) { nodes { name } } }';
+const leave = new AbortController();
+const leaving = store.load(SIDEBAR, undefined, { signal: leave.signal, force: true });
+setTimeout(() => leave.abort(), 5);
+await assert.rejects(leaving, { name: 'ExponentialAbortError' });
+assert.equal(store.peek(SIDEBAR), undefined);

@@ -34,7 +34,7 @@ stream (every 280 s), so no event the server's journal still holds is lost.
 
 | Event | Tags invalidated |
 |---|---|
-| `publish`, `update`, `hide`, `reveal`, `trash`, `delete`, `move` | `tagsForEvent(event)`: `c<object>`, `l<node>`, `pl<parent>`, `l<parent>` (old and new parent of a move) |
+| `publish`, `update`, `hide`, `reveal`, `trash`, `delete`, `move` | `tagsForEvent(event)`: `c<object>`, `l<node>`, `pl<parent>`, `l<parent>`, `p<parent>` (old and new parent of a move), and `dq` (searches and lists that can change with any content) |
 | `clear` (the site's caches were cleared) | `ez-all`: the store empties |
 | an event with no ids | `ez-all` |
 

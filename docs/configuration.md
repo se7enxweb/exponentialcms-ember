@@ -51,6 +51,7 @@ createExponentialStore(client, { maxEntries: 5_000 });
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `force` | `boolean` | `false` | Ask the server even when the store has the answer or a request is on its way; the latest forced request wins. |
+| `signal` | `AbortSignal` | none | Cancels the request: it rejects with `ExponentialAbortError` and nothing is stored. A signalled load gets a request of its own, never shared. |
 
 `document` is a query string or a `TypedDocument` (`gql<Data, Variables>`); `variables` an object (optional).
 

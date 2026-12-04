@@ -36,7 +36,7 @@ const changes = subscribeToChanges(client, store, {
 await changes.done;
 show(handled);
 
-assert.deepEqual(dropped[0], ['c312', 'l868']);
+assert.deepEqual(dropped[0], ['c312', 'l868', 'dq']); // dq: lists and searches can change with any content
 assert.deepEqual(dropped[1], ['ez-all']); // a cache clear on the site empties the store
 assert.equal(store.size, 0);
 

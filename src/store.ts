@@ -49,17 +49,30 @@ export interface ExponentialStoreOptions {
 }
 
 /**
- * Options of one {@link ExponentialStore.load}: `force` asks the server even when the store has the answer.
+ * Options of one {@link ExponentialStore.load}: `force` asks the server even when the store has the answer, and
+ * `signal` cancels the request (a route the visitor left).
  *
  * @example
  * ```ts
  * // a "reload" button of a route
  * const fresh = await store.load('query Menu { siteaccess { name } }', undefined, { force: true });
+ *
+ * // cancel the request when the visitor leaves the route
+ * const controller = new AbortController();
+ * const pending = store.load('query Menu { siteaccess { name } }', undefined, { signal: controller.signal });
+ * controller.abort(); // pending rejects with ExponentialAbortError; nothing is stored
+ * await pending.catch(() => undefined);
  * ```
  */
 export interface LoadOptions {
   /** Ask the server even when the store has the answer. */
   force?: boolean;
+  /**
+   * Cancels the request: it rejects with the client's `ExponentialAbortError` and its answer is not stored. A load
+   * with a signal gets a request of its own (it never shares one with other loads of the same key, so cancelling it
+   * never cancels theirs); an answer already stored is still returned at once.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -186,13 +199,29 @@ export function createExponentialStore(client: QueryClient, options: Exponential
   return {
     load<TData, TVariables extends Record<string, unknown>>(document: TypedDocument<TData, TVariables> | string, variables?: TVariables, loadOptions: LoadOptions = {}) {
       const key = keyOf(document, variables);
+      const signal = loadOptions.signal;
       if (!loadOptions.force) {
         const entry = hit(key);
         if (entry) return Promise.resolve(entry.data as TData);
         const pending = inflight.get(key);
-        if (pending) return pending as Promise<TData>;
+        if (pending && !signal) return pending as Promise<TData>;
       }
       const started = generation;
+      if (signal) {
+        // a cancellable request of its own: never shared, stored only when it was not cancelled
+        return client.execute<TData, TVariables>(document, variables, { ...options.requestOptions, signal }).then((result) => {
+          if (!signal.aborted && started === generation && !inflight.has(key)) {
+            entries.delete(key);
+            entries.set(key, { data: result.data, tags: new Set(result.cacheTags), storedAt: now() });
+            while (entries.size > maxEntries) {
+              const oldest = entries.keys().next().value;
+              if (oldest === undefined) break;
+              entries.delete(oldest);
+            }
+          }
+          return result.data;
+        });
+      }
       const request = client.execute<TData, TVariables>(document, variables, { ...options.requestOptions }).then(
         (result) => {
           // only the latest request of a key is stored: a forced reload that started later wins

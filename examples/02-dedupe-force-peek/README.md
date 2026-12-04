@@ -1,7 +1,7 @@
 # 02: Shared requests, reloads and reading the store
 
-**Shows:** concurrent `load()` calls sharing one request, `LoadOptions.force`, `peek()`, `tagsOf()`, `size`, and
-that errors are never stored.
+**Shows:** concurrent `load()` calls sharing one request, `LoadOptions.force`, `LoadOptions.signal`, `peek()`,
+`tagsOf()`, `size`, and that errors and cancelled loads are never stored.
 
 ```bash
 npm run build && npm run examples -- 02
@@ -14,3 +14,4 @@ npm run build && npm run examples -- 02
 | `load(doc, vars, { force: true })` | always | yes, the latest request wins |
 | `peek(doc, vars)` / `tagsOf(doc, vars)` | never | no |
 | a load that fails | yes | no: the next load asks again |
+| `load(doc, vars, { signal })` | yes, its own (never shared) unless an entry is stored | yes, unless it was cancelled |

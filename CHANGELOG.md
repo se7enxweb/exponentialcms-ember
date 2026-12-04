@@ -2,6 +2,8 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: `load()` takes a `signal` (`LoadOptions.signal`) that cancels its request, for example when the visitor leaves
+  the route; a cancelled answer is never stored, and a signalled load never shares its request with other loads.
 - Updated: documentation: a guide per topic, deep dives on the store, live updates and template helpers, an API
   reference generated from TSDoc with an example for every export, and 10 runnable examples against a mock site;
   CI checks every code block of the documentation and runs the examples.

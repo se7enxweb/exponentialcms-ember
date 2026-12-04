@@ -247,23 +247,32 @@ const store = createExponentialStore(client, options);
 
 *interface*, from `src/store.ts`
 
-Options of one {@link ExponentialStore.load}: `force` asks the server even when the store has the answer.
+Options of one {@link ExponentialStore.load}: `force` asks the server even when the store has the answer, and
+`signal` cancels the request (a route the visitor left).
 
 ```ts declaration
 interface LoadOptions {
     force?: boolean;
+    signal?: AbortSignal;
 }
 ```
 
 | Member | Type | Default | Description |
 |---|---|---|---|
 | `force?` | `boolean` |  | Ask the server even when the store has the answer. |
+| `signal?` | `AbortSignal` |  | Cancels the request: it rejects with the client's `ExponentialAbortError` and its answer is not stored. A load with a signal gets a request of its own (it never shares one with other loads of the same key, so cancelling it never cancels theirs); an answer already stored is still returned at once. |
 
 **Example**
 
 ```ts
 // a "reload" button of a route
 const fresh = await store.load('query Menu { siteaccess { name } }', undefined, { force: true });
+
+// cancel the request when the visitor leaves the route
+const controller = new AbortController();
+const pending = store.load('query Menu { siteaccess { name } }', undefined, { signal: controller.signal });
+controller.abort(); // pending rejects with ExponentialAbortError; nothing is stored
+await pending.catch(() => undefined);
 ```
 
 ### QueryClient

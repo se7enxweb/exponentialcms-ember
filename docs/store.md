@@ -72,12 +72,51 @@ store.invalidate(tagsForEvent({ objectId: 312, nodeIds: [868], parentNodeIds: [5
 - `ttlMs` (0): with a value, an entry older than that is stale; it is removed when read, and `load()` asks again.
   Use it on sites without live updates, as a safety net.
 
+## Cancelling a load
+
+Pass `signal` to `load()` to cancel its request, typically when the visitor leaves the route before it answered:
+
+```ts
+import { createExponentialStore } from '@exponentialcms/ember';
+
+declare const store: ReturnType<typeof createExponentialStore>;
+const controller = new AbortController();
+const pending = store.load('query Menu { siteaccess { name } }', undefined, { signal: controller.signal });
+controller.abort(); // pending rejects with the client's ExponentialAbortError
+await pending.catch(() => undefined);
+```
+
+In a route, keep the controller and abort it when the route is left:
+
+```ts
+import { createExponentialStore } from '@exponentialcms/ember';
+
+declare const store: ReturnType<typeof createExponentialStore>;
+class ArticleRoute {
+  private controller: AbortController | undefined;
+  model(params: { id: string }): Promise<unknown> {
+    this.controller?.abort();
+    this.controller = new AbortController();
+    return store.load('query A($id: Int!) { node(id: $id) { name } }', { id: Number(params.id) }, { signal: this.controller.signal });
+  }
+  deactivate(): void {
+    this.controller?.abort(); // Ember calls deactivate when the route is left
+  }
+}
+```
+
+| | Without `signal` | With `signal` |
+|---|---|---|
+| a stored, fresh answer | returned at once | returned at once |
+| a request of the same key on its way | shared | not shared: a request of its own, so cancelling it never cancels another load |
+| cancelled | (cannot be) | rejects with `ExponentialAbortError`; nothing is stored |
+| answered | stored | stored, unless it was cancelled, `invalidate()` ran meanwhile, or another request of the key is on its way |
+
 ## Edge cases
 
 - A query whose answer carries no cache tags (a mutation, an old server) is only dropped by `ez-all`, by `clear()`,
   by the size bound or by `ttlMs`.
-- `load()` passes no abort signal: leaving a route does not cancel its request (the answer is stored and used next
-  time). `requestOptions` cannot carry a signal.
+- `requestOptions` cannot carry a signal; pass one per load instead (see [Cancelling a load](#cancelling-a-load)).
 - One store belongs to one client and so one siteaccess and one set of credentials. Use two stores for two
   siteaccesses.
 - Under FastBoot each request gets its own service and so its own store; see

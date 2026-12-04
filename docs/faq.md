@@ -15,7 +15,7 @@ Use it from `model()` hooks next to Ember Data, or alone.
 **Why does it import nothing of Ember?** So it works with every Ember version and build (classic, Embroider, Vite) and
 can be tested on Node.
 
-**Does it cancel requests when leaving a route?** No; the answer is stored and used next time.
+**Does it cancel requests when leaving a route?** When you pass a `signal` to `load()` and abort it in the route's `deactivate()`; see [store.md](store.md#cancelling-a-load).
 
 **Is stored data reactive?** No; it is plain data. Refresh the route (`router.refresh()`) after an invalidation.
 

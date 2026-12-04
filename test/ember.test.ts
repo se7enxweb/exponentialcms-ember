@@ -216,7 +216,7 @@ test('subscribeToChanges invalidates the store by the tags of each event', async
   const events: string[] = [];
   const changes = subscribeToChanges(client, store, { classes: ['ng_article'], onEvent: (e) => events.push(e.id) });
   await tick();
-  assert.deepEqual(dropped, [['c12', 'l14', 'pl2', 'l2'], ['ez-all'], ['ez-all']]);
+  assert.deepEqual(dropped, [['c12', 'l14', 'pl2', 'l2', 'p2', 'dq'], ['ez-all'], ['ez-all']]);
   assert.deepEqual(events, ['1', '2', '3']);
   assert.deepEqual(seen[0]?.variables, { classes: ['ng_article'] });
   changes.stop();
@@ -320,4 +320,45 @@ test('a clear event empties the store; a failing onEvent or store is reported an
   changes.stop();
   again.stop();
   await Promise.all([changes.done, again.done]);
+});
+
+test('a load with a signal passes it to the request, is never shared, and an aborted answer is not stored', async () => {
+  const seen: (AbortSignal | undefined)[] = [];
+  const pending: ((data: unknown) => void)[] = [];
+  const client = {
+    execute: <TData>(_document: string, _variables?: Record<string, unknown>, options?: { signal?: AbortSignal }) =>
+      new Promise<ClientResult<TData>>((resolve, reject) => {
+        seen.push(options?.signal);
+        options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+        pending.push((data) => resolve({ data: data as TData, cacheTags: ['c1'] } as ClientResult<TData>));
+      }),
+  } as QueryClient;
+  const store = createExponentialStore(client);
+
+  // the signal reaches the request, and cancelling rejects the load and stores nothing
+  const controller = new AbortController();
+  const cancelled = store.load('q', { id: 1 }, { signal: controller.signal });
+  assert.equal(seen[0], controller.signal);
+  controller.abort(new Error('left the route'));
+  await assert.rejects(cancelled, /left the route/);
+  assert.equal(store.peek('q', { id: 1 }), undefined);
+
+  // a load without a signal does not join a cancellable one, and the other way round
+  const plain = store.load('q', { id: 2 });
+  const second = new AbortController();
+  const own = store.load('q', { id: 2 }, { signal: second.signal });
+  assert.equal(seen.length, 3, 'a signalled load gets a request of its own');
+  second.abort(new Error('gone'));
+  await assert.rejects(own, /gone/);
+  pending[1]?.({ n: 2 });
+  assert.deepEqual(await plain, { n: 2 }, 'cancelling one load never cancels another');
+
+  // a signalled load that completes is stored, and a stored answer is returned at once
+  const third = new AbortController();
+  const ok = store.load('q', { id: 3 }, { signal: third.signal });
+  pending[3]?.({ n: 3 });
+  assert.deepEqual(await ok, { n: 3 });
+  assert.deepEqual(store.peek('q', { id: 3 }), { n: 3 });
+  assert.deepEqual(await store.load('q', { id: 3 }, { signal: new AbortController().signal }), { n: 3 });
+  assert.equal(seen.length, 4, 'a stored answer needs no request');
 });
