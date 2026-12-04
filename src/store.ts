@@ -1,0 +1,178 @@
+/**
+ * A store for the model() hooks of routes: answers cached by document and variables, one request for callers that ask
+ * for the same thing at once, and entries dropped by the cache tags of the answers when content changes.
+ */
+
+import type { ExponentialClient, RequestOptions, TypedDocument } from '@exponentialcms/client';
+
+/** What the store uses of a client: execute() (the answer with its cache tags). */
+export type QueryClient = Pick<ExponentialClient, 'execute'>;
+
+export interface ExponentialStoreOptions {
+  /** Entries kept at most; the least recently used go first (default 500). */
+  maxEntries?: number;
+  /** Milliseconds an entry is fresh (default 0: until a tag drops it). */
+  ttlMs?: number;
+  /** Options of each request (headers ...). */
+  requestOptions?: Omit<RequestOptions, 'signal'>;
+  /** Now in milliseconds (tests). */
+  now?: () => number;
+}
+
+export interface LoadOptions {
+  /** Ask the server even when the store has the answer. */
+  force?: boolean;
+}
+
+export interface ExponentialStore {
+  /** The data of a query: from the store, from a request on its way, or from a new request. */
+  load<TData = unknown, TVariables extends Record<string, unknown> = Record<string, unknown>>(
+    document: TypedDocument<TData, TVariables> | string,
+    variables?: TVariables,
+    options?: LoadOptions,
+  ): Promise<TData>;
+  /** The stored data of a query, or undefined (no request). */
+  peek<TData = unknown>(document: TypedDocument<TData> | string, variables?: Record<string, unknown>): TData | undefined;
+  /** The cache tags of a stored answer, or undefined. */
+  tagsOf(document: string, variables?: Record<string, unknown>): string[] | undefined;
+  /** Drops the entries whose answers carry one of the tags; returns how many were dropped. */
+  invalidate(tags: Iterable<string>): number;
+  /** Drops everything. */
+  clear(): void;
+  /** Calls the listener after each invalidate() (to refresh the current route); returns the unsubscribe function. */
+  onInvalidate(listener: (tags: string[], dropped: number) => void): () => void;
+  /** The number of stored entries. */
+  readonly size: number;
+}
+
+/** JSON with the keys of objects in order: the same variables in another order are the same entry. */
+export function stableKey(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => stableKey(v === undefined ? null : v)).join(',')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.keys(value)
+      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableKey((value as Record<string, unknown>)[k])}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+interface Entry {
+  data: unknown;
+  tags: Set<string>;
+  storedAt: number;
+}
+
+/**
+ * A store of answers for one client.
+ *
+ *   // app/services/exponential.js
+ *   export default class ExponentialService extends Service {
+ *     store = createExponentialStore(createClient({ url: config.exponentialUrl }));
+ *   }
+ *   // app/routes/article.js
+ *   model(params) { return this.exponential.store.load(ARTICLE, { id: Number(params.id) }); }
+ *
+ * The key of an entry is the document and the variables (in any key order). Two loads of the same key at once send
+ * one request. An answer whose request was on its way while invalidate() ran is returned but not stored, because it
+ * may show the content from before the change.
+ */
+export function createExponentialStore(client: QueryClient, options: ExponentialStoreOptions = {}): ExponentialStore {
+  const maxEntries = Math.max(1, Math.floor(options.maxEntries ?? 500));
+  const ttl = Math.max(0, options.ttlMs ?? 0);
+  const now = options.now ?? Date.now;
+  const entries = new Map<string, Entry>();
+  const inflight = new Map<string, Promise<unknown>>();
+  const listeners = new Set<(tags: string[], dropped: number) => void>();
+  let generation = 0;
+
+  const keyOf = (document: string, variables: Record<string, unknown> | undefined) => `${document}\u0000${stableKey(variables ?? null)}`;
+  const fresh = (entry: Entry) => ttl === 0 || now() - entry.storedAt < ttl;
+  const hit = (key: string): Entry | undefined => {
+    const entry = entries.get(key);
+    if (!entry) return undefined;
+    if (!fresh(entry)) {
+      entries.delete(key);
+      return undefined;
+    }
+    // most recently used last
+    entries.delete(key);
+    entries.set(key, entry);
+    return entry;
+  };
+
+  return {
+    load<TData, TVariables extends Record<string, unknown>>(document: TypedDocument<TData, TVariables> | string, variables?: TVariables, loadOptions: LoadOptions = {}) {
+      const key = keyOf(document, variables);
+      if (!loadOptions.force) {
+        const entry = hit(key);
+        if (entry) return Promise.resolve(entry.data as TData);
+        const pending = inflight.get(key);
+        if (pending) return pending as Promise<TData>;
+      }
+      const started = generation;
+      const request = client.execute<TData, TVariables>(document, variables, { ...options.requestOptions }).then(
+        (result) => {
+          // only the latest request of a key is stored: a forced reload that started later wins
+          const latest = inflight.get(key) === request;
+          if (latest) inflight.delete(key);
+          if (latest && started === generation) {
+            entries.delete(key);
+            entries.set(key, { data: result.data, tags: new Set(result.cacheTags), storedAt: now() });
+            while (entries.size > maxEntries) {
+              const oldest = entries.keys().next().value;
+              if (oldest === undefined) break;
+              entries.delete(oldest);
+            }
+          }
+          return result.data;
+        },
+        (error: unknown) => {
+          if (inflight.get(key) === request) inflight.delete(key);
+          throw error;
+        },
+      );
+      inflight.set(key, request);
+      return request;
+    },
+    peek<TData>(document: string, variables?: Record<string, unknown>) {
+      return hit(keyOf(document, variables))?.data as TData | undefined;
+    },
+    tagsOf(document, variables) {
+      const entry = hit(keyOf(document, variables));
+      return entry ? [...entry.tags] : undefined;
+    },
+    invalidate(tags) {
+      const list = [...new Set(tags)];
+      // a request on its way may answer with the content from before the change: it is not stored, nor shared
+      generation++;
+      inflight.clear();
+      let dropped = 0;
+      for (const [key, entry] of entries) {
+        if (list.some((tag) => entry.tags.has(tag))) {
+          entries.delete(key);
+          dropped++;
+        }
+      }
+      for (const listener of listeners) {
+        listener(list, dropped);
+      }
+      return dropped;
+    },
+    clear() {
+      generation++;
+      inflight.clear();
+      entries.clear();
+    },
+    onInvalidate(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    get size() {
+      return entries.size;
+    },
+  };
+}

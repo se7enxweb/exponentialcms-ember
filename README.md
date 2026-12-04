@@ -1,0 +1,106 @@
+# @exponentialcms/ember
+
+Ember (Octane, 4.5 and later, and 5) integration for the [Exponential CMS](https://github.com/se7enxweb/exponential):
+plain-function template helpers for rich text and images, a store for route `model()` hooks that sends one request for
+the same query and drops answers by their cache tags, and live invalidation over a subscription, without a webhook.
+TypeScript, ESM and CommonJS, no runtime dependencies, and no import of Ember: it fits any build.
+
+> Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/richtext` (Ember 4.5+ in your app).
+
+```sh
+npm install @exponentialcms/client @exponentialcms/richtext @exponentialcms/ember
+```
+
+## Quick start
+
+```js
+// app/services/exponential.js
+import Service, { service } from '@ember/service';
+import { createClient } from '@exponentialcms/client';
+import { createExponentialStore, subscribeToChanges } from '@exponentialcms/ember';
+import config from 'my-app/config/environment';
+
+export default class ExponentialService extends Service {
+  @service router;
+  client = createClient({ url: config.exponentialUrl, siteaccess: 'site' });
+  store = createExponentialStore(this.client);
+
+  constructor() {
+    super(...arguments);
+    // optional: live updates over Server-Sent Events (see "Live updates")
+    this.changes = subscribeToChanges(this.client, this.store);
+    this.store.onInvalidate(() => this.router.refresh());
+  }
+
+  willDestroy() {
+    super.willDestroy();
+    this.changes.stop();
+  }
+}
+```
+
+```js
+// app/routes/article.js
+import Route from '@ember/routing/route';
+import { service } from '@ember/service';
+
+const ARTICLE = 'query ($id: Int) { node(id: $id) { name body { xml } image { alt variations(aliases: ["i480", "i1200"]) { alias url width height } } } }';
+
+export default class ArticleRoute extends Route {
+  @service exponential;
+  model(params) {
+    return this.exponential.store.load(ARTICLE, { id: Number(params.id) });
+  }
+}
+```
+
+```gjs
+// app/components/article-body.gjs
+import Component from '@glimmer/component';
+import { htmlSafe } from '@ember/template';
+import { expRichText, expImageAttributes } from '@exponentialcms/ember';
+
+export default class ArticleBody extends Component {
+  get body() {
+    return htmlSafe(expRichText(this.args.node.body.xml, { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) }));
+  }
+  <template>
+    {{#let (expImageAttributes @node.image "i1200") as |img|}}
+      {{#if img}}<img src={{img.src}} alt={{img.alt}} width={{img.width}} height={{img.height}}>{{/if}}
+    {{/let}}
+    {{this.body}}
+  </template>
+}
+```
+
+## API
+
+| Export | What it does |
+|---|---|
+| `expRichText(xmlOrDocument, options?)` | escaped HTML of a rich text with safe links; wrap it with `htmlSafe()` |
+| `expImageSrc(image, alias)` | the safe address of an image alias, or undefined |
+| `expImageAttributes(image, alias, options?)` | `src`, `alt`, `width`, `height`, `srcset`, `sizes` of an image alias, or null |
+| `createExponentialStore(client, options?)` | `load(document, variables, { force })`, `peek`, `tagsOf`, `invalidate(tags)`, `clear`, `onInvalidate(listener)`, `size`; options `maxEntries` (500), `ttlMs` (0: until a tag drops it), `requestOptions` |
+| `subscribeToChanges(client, store, options?)` | follows the content events of the site and invalidates the store by their tags; `{ stop, done }`; options `classes`, `subtreeId`, `signal`, `onEvent`, `onError` |
+| `changesDocument(options?)` | the subscription document it sends |
+| `stableKey(value)` | JSON with sorted keys: the store's key of the variables |
+
+All helpers are plain functions, which Ember 4.5 and later calls as template helpers (named arguments arrive as the
+last argument). With classic `.hbs` templates, re-export one as an app helper:
+`// app/helpers/exp-image-src.js` `export { expImageSrc as default } from '@exponentialcms/ember';`.
+
+## Security
+
+- `expRichText()` escapes every text and attribute and keeps links with a safe scheme only, so `htmlSafe()` on its
+  output is safe. HTML of your own `renderEmbed` or `renderCustom` is inserted as it is: escape what you put in it.
+- The image helpers return nothing for a `javascript:` or `data:` address.
+- The store keys entries by the document and the variables; values travel as GraphQL variables. An answer whose
+  request was on its way while the content changed is returned but never stored.
+- The app runs in the browser: the client is anonymous or signs in as the visitor. Never put an API key into an Ember
+  app; a build makes it public.
+
+More in [docs/guide.md](docs/guide.md).
+
+## License
+
+GNU General Public License v2.0 or (at your option) any later version. Copyright (C) Exponential Foundation and 7x.
