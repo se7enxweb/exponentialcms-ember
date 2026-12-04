@@ -1,6 +1,6 @@
 # @exponentialcms/ember
 
-[![CI](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE)
+[![CI](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ember/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
 
 Ember (Octane, 4.5 and later, and 5) integration for the [Exponential CMS](https://github.com/se7enxweb/exponential):
 plain-function template helpers for rich text and images, a store for route `model()` hooks that sends one request for
@@ -8,6 +8,8 @@ the same query and drops answers by their cache tags, and live invalidation over
 TypeScript, ESM and CommonJS, no runtime dependencies, and no import of Ember: it fits any build.
 
 > Status: 1.0.0, not published yet. Peers: `@exponentialcms/client`, `@exponentialcms/richtext` (Ember 4.5+ in your app).
+
+> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
 
 ```sh
 npm install @exponentialcms/client @exponentialcms/richtext @exponentialcms/ember
