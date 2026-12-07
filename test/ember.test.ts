@@ -44,6 +44,26 @@ test('expRichText gives escaped HTML with safe links', () => {
   assert.equal(expRichText(undefined), '');
 });
 
+test('expRichText takes the links of the GraphQL answer, the same as RichText of the other packages', () => {
+  const xml = '<section><paragraph><link node_id="60">team</link> <link url_id="7">bad</link> <link node_id="9" target="_blank">x</link></paragraph></section>';
+  const links = [
+    { nodeId: 60, href: '/about/team' },
+    { urlId: 7, href: 'javascript:alert(1)' },
+    { nodeId: 9, href: 'https://example.com/x' },
+  ];
+  const html = expRichText(xml, { links });
+  assert.match(html, /<a href="\/about\/team">team<\/a>/);
+  assert.doesNotMatch(html, /javascript:/);
+  assert.match(html, / bad /);
+  assert.match(html, /<a href="https:\/\/example.com\/x" target="_blank" rel="noopener noreferrer">x<\/a>/);
+  assert.match(expRichText(xml, { links, resolveLink: (l) => (l.nodeId === 60 ? '/news' : undefined) }), /<a href="\/news">team<\/a>/);
+  assert.match(expRichText('<section><header>T</header></section>', { headingOffset: 99 }), /^<h6>T<\/h6>$/);
+  for (const headingOffset of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(expRichText('<section><header>T</header></section>', { headingOffset }), '<h1>T</h1>', String(headingOffset));
+  }
+  assert.equal(expRichText('<section><header>T</header></section>', { headingOffset: 1.7 }), '<h2>T</h2>');
+});
+
 test('the image helpers give safe addresses only', () => {
   const image = {
     alt: 'A cat',

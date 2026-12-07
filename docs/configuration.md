@@ -76,7 +76,7 @@ Takes `classes` and `subtreeId` as above and returns `{ document, variables }`.
 
 | Function | Arguments | Options |
 |---|---|---|
-| `expRichText(xmlOrDocument, options)` | XML string, parsed document, `null` or `undefined` | the `RenderOptions` of `@exponentialcms/richtext` `toHtml()`: `resolveLink`, `headingOffset`, `renderEmbed`, `renderCustom` ... |
+| `expRichText(xmlOrDocument, options)` | XML string, parsed document, `null` or `undefined` | the `RenderOptions` of `@exponentialcms/richtext` `toHtml()`: `links` (the field `links` of the GraphQL answer), `resolveLink`, `headingOffset` (not a finite number: 0), `renderEmbed`, `renderCustom` ... |
 | `expImageSrc(image, alias)` | Image value, alias | none |
 | `expImageAttributes(image, alias, options)` | Image value, alias | `srcSetAliases: string[]`, `sizes: string` (only with a srcset), `alt: string` (fallback) |
 

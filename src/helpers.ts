@@ -12,7 +12,8 @@ import { parseRichText, toHtml, type RenderOptions, type RichTextDocument } from
  * your own `renderEmbed` or `renderCustom` returns is inserted as it is: escape what you put in it.
  *
  * @param xmlOrDocument - The stored XML (`body { xml }`), a document parsed by `parseRichText()`, or null/undefined (gives `''`).
- * @param options - The render options of `@exponentialcms/richtext`'s `toHtml()` (`resolveLink`, `headingOffset`, `renderEmbed` ...).
+ * @param options - The render options of `@exponentialcms/richtext`'s `toHtml()` (`links`, `resolveLink`, `headingOffset`,
+ *   `renderEmbed` ...). A `headingOffset` that is not a finite number counts as 0; headings stay within h1 to h6.
  * @returns The HTML string.
  *
  * @example
@@ -28,7 +29,10 @@ import { parseRichText, toHtml, type RenderOptions, type RichTextDocument } from
  */
 export function expRichText(xmlOrDocument: string | RichTextDocument | null | undefined, options: RenderOptions = {}): string {
   const document = typeof xmlOrDocument === 'object' && xmlOrDocument !== null ? xmlOrDocument : parseRichText(xmlOrDocument);
-  return toHtml(document, options);
+  // a template passes what it has: NaN, Infinity or 1.5 would make an <hNaN> tag; whole numbers only, else none
+  const offset = options.headingOffset;
+  const headingOffset = typeof offset === 'number' && Number.isFinite(offset) ? Math.trunc(offset) : 0;
+  return toHtml(document, { ...options, headingOffset });
 }
 
 /**

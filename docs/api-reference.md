@@ -89,7 +89,7 @@ function expRichText(xmlOrDocument: string | RichTextDocument | null | undefined
 | Parameter | Description |
 |---|---|
 | `xmlOrDocument` | The stored XML (`body { xml }`), a document parsed by `parseRichText()`, or null/undefined (gives `''`). |
-| `options` | The render options of `@exponentialcms/richtext`'s `toHtml()` (`resolveLink`, `headingOffset`, `renderEmbed` ...). |
+| `options` | The render options of `@exponentialcms/richtext`'s `toHtml()` (`links`, `resolveLink`, `headingOffset`, `renderEmbed` ...). A `headingOffset` that is not a finite number counts as 0; headings stay within h1 to h6. |
 
 **Returns:** The HTML string.
 
