@@ -27,4 +27,4 @@ can be tested on Node.
 
 **Where are the server's docs?** [exponential-background.md](exponential-background.md) has the essentials.
 
-**License?** GNU GPL v2.0 or later, GNU LGPL v2.1 or later, or MIT, at your choice (see [LICENSE](../LICENSE)).
+**License?** MIT, GNU LGPL v2.1 or later, or GNU GPL v2.0 or later, at your choice (see [LICENSING.md](../LICENSING.md)).
