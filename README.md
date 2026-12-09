@@ -11,9 +11,6 @@ TypeScript, ESM and CommonJS, no runtime dependencies, and no import of Ember: i
 
 ## Install
 
-> Not on npm yet: the first release is being prepared. Until then install it from GitHub:
-> `npm i github:se7enxweb/exponentialcms-ember` (and the same for `exponentialcms-client` and `exponentialcms-richtext`).
-
 ```sh
 npm i @exponentialcms/ember @exponentialcms/client @exponentialcms/richtext
 ```
